@@ -47,7 +47,7 @@ Enhanced Model Context Protocol (MCP) server for OmniFocus featuring **project r
 - **🔗 Consistent ID Support** - All tools accept both IDs and names (IDs take priority for reliability)
 - **🔄 Full CRUD Operations** - Create, read, update, delete tasks, projects, and folders
 - **📅 Time Management** - Due dates, defer dates, planned dates, creation dates (displayed in all task outputs), estimates, and scheduling
-- **🏷️ Advanced Tagging** - Multi-tag filtering with any/all matching, exact/partial search, and auto-creation of missing tags
+- **🏷️ Advanced Tagging** - Multi-tag filtering with any/all matching, exact/partial search, and auto-creation of missing tags by the edit tools (`edit_item`, `batch_edit_items`); the add tools skip a tag that doesn't exist and name it in the reply
 - **🤖 AI Integration** - Seamless Claude AI integration for intelligent workflows
 
 ## 📦 Installation

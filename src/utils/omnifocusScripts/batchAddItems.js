@@ -1,6 +1,6 @@
 // OmniJS script to add multiple items in a single execution
 // This provides true batching - all adds happen in one OmniFocus session
-// Note: parseLocalDate, buildRRule, buildRepetitionRule, resolveFolderRef, formatAmbiguousFolderError, resolveProjectRef and formatAmbiguousProjectError are provided by sharedUtils.js
+// Note: parseDateStrict, buildRRule, buildRepetitionRule, resolveFolderRef, formatAmbiguousFolderError, resolveProjectRef and formatAmbiguousProjectError are provided by sharedUtils.js
 (() => {
   try {
     const args = typeof injectedArgs !== 'undefined' ? injectedArgs : {};
@@ -91,6 +91,91 @@
       return foldersById;
     }
 
+    // Parse an item's date arguments before it is created (#164). Returns
+    // { dates }, keyed by argument, or { error } for the first argument, in
+    // the order given, that names no real date, so that item alone fails with
+    // nothing created.
+    function parseItemDates(item, argumentNames) {
+      const dates = {};
+      for (const argument of argumentNames) {
+        const value = item[argument] || null;
+        if (!value) continue;
+        const date = parseDateStrict(value);
+        if (!date) {
+          return { error: `${argument} "${value}" is not a valid date; use YYYY-MM-DD or a full ISO date` };
+        }
+        dates[argument] = date;
+      }
+      return { dates: dates };
+    }
+
+    // Look an item's tags up before it is created, reading only (#164). Each
+    // name, taken once regardless of case, gets the tag of that name
+    // regardless of case from the lazy Map, or null when there is none. When
+    // two tags share a name regardless of case, the Map holds the last one,
+    // where the single-item scripts take the first (out of scope in #164). A
+    // missing tag is never created.
+    function lookUpTags(tagNames) {
+      const requests = [];
+      if (!tagNames || tagNames.length === 0) return requests;
+      const tags = getTagsByName();
+      const seen = new Set();
+      for (const tagName of tagNames) {
+        const key = tagName.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const tag = tags.get(key) || null;
+        requests.push({ requested: tagName, tag: tag, name: tag ? tag.name : null });
+      }
+      return requests;
+    }
+
+    // Once an item exists, nothing may fail it: a caller told it failed
+    // retries it and duplicates it (#154). So each write has its own guard,
+    // and one that throws is skipped and named in the item's warnings (#164).
+    function attempt(warnings, argument, write) {
+      try {
+        write();
+      } catch (error) {
+        warnings.push(`Could not set ${argument}: ${error}`);
+      }
+    }
+
+    // Add each looked-up tag to a new item, each with its own guard. A name
+    // that matched no tag, or a tag that can't be added, is named in a warning.
+    function applyTags(newItem, requests, warnings) {
+      for (const request of requests) {
+        if (!request.tag) {
+          warnings.push(`No tag named "${request.requested}", so it wasn't applied`);
+          continue;
+        }
+        try {
+          newItem.addTag(request.tag);
+        } catch (tagError) {
+          warnings.push(`Could not add tag "${request.name}": ${tagError}`);
+        }
+      }
+    }
+
+    // A new item's ID, or undefined when it can't be read: the item exists,
+    // so the read mustn't fail it, and the reply says the ID isn't available.
+    function readId(newItem) {
+      try {
+        return newItem.id.primaryKey;
+      } catch (idError) {
+        return undefined;
+      }
+    }
+
+    // A new item's name, or the name asked for when it can't be read.
+    function readName(newItem, fallback) {
+      try {
+        return newItem.name;
+      } catch (nameError) {
+        return fallback;
+      }
+    }
+
     const results = [];
 
     // Track created items by tempId for intra-batch parent references
@@ -121,9 +206,6 @@
         if (itemType === 'task') {
           // Add task
           const taskNote = item.note || null;
-          const dueDate = item.dueDate || null;
-          const deferDate = item.deferDate || null;
-          const plannedDate = item.plannedDate || null;
           const flagged = item.flagged || false;
           const estimatedMinutes = item.estimatedMinutes || null;
           const tagNames = item.tags || [];
@@ -210,70 +292,83 @@
             }
           }
 
-          // Create the task
+          // Check every date and look the tags up before the task is created,
+          // so a date that names no real date fails this item alone, with
+          // nothing created (#164)
+          const parsedDates = parseItemDates(item, ['dueDate', 'deferDate', 'plannedDate']);
+          if (parsedDates.error) {
+            results.push({
+              success: false,
+              name: itemName,
+              error: parsedDates.error
+            });
+            continue;
+          }
+          const dates = parsedDates.dates;
+          const tagRequests = lookUpTags(tagNames);
+
+          // Create the task. A subtask is created in the inbox and then moved
+          // under its parent, below.
           let newTask;
           if (containerType === 'inbox') {
             newTask = new Task(itemName, inbox.ending);
           } else if (containerType === 'parentTask') {
             newTask = new Task(itemName, inbox.ending);
-            moveTasks([newTask], container);
           } else if (containerType === 'project') {
             newTask = new Task(itemName, container.ending);
           }
 
-          // Set properties
-          if (taskNote) newTask.note = taskNote;
-          if (dueDate) newTask.dueDate = parseLocalDate(dueDate);
-          if (deferDate) newTask.deferDate = parseLocalDate(deferDate);
-          if (plannedDate) newTask.plannedDate = parseLocalDate(plannedDate);
-          if (flagged) newTask.flagged = true;
-          if (estimatedMinutes) newTask.estimatedMinutes = estimatedMinutes;
-
-          // Add tags (only load tags collection if needed)
-          if (tagNames && tagNames.length > 0) {
-            const tags = getTagsByName();
-            for (const tagName of tagNames) {
-              const tag = tags.get(tagName.toLowerCase());
-              if (tag) newTask.addTag(tag);
-            }
+          // Store in tempIdMap for intra-batch references, first, so the
+          // task's children are created under it whatever fails below
+          if (item.tempId) {
+            tempIdMap.set(item.tempId, newTask);
           }
 
-          // Set repetition rule
-          let repetitionWarning = null;
+          // The task exists: each write below has its own guard (#164)
+          const warnings = [];
+          if (containerType === 'parentTask') {
+            try {
+              moveTasks([newTask], container);
+            } catch (moveError) {
+              warnings.push(`Could not move the task under its parent task, so it is in the inbox: ${moveError}`);
+            }
+          }
+          if (taskNote) attempt(warnings, 'note', () => { newTask.note = taskNote; });
+          if (dates.dueDate) attempt(warnings, 'dueDate', () => { newTask.dueDate = dates.dueDate; });
+          if (dates.deferDate) attempt(warnings, 'deferDate', () => { newTask.deferDate = dates.deferDate; });
+          if (dates.plannedDate) attempt(warnings, 'plannedDate', () => { newTask.plannedDate = dates.plannedDate; });
+          if (flagged) attempt(warnings, 'flagged', () => { newTask.flagged = true; });
+          if (estimatedMinutes) attempt(warnings, 'estimatedMinutes', () => { newTask.estimatedMinutes = estimatedMinutes; });
+          applyTags(newTask, tagRequests, warnings);
+
+          // A rule that can't be built or set leaves the task created and not
+          // repeating
           if (repetitionRule && repetitionRule.frequency) {
             try {
               const rruleString = buildRRule(repetitionRule);
               newTask.repetitionRule = buildRepetitionRule(rruleString, repetitionRule.repeatFrom);
             } catch (repError) {
-              // Task created, just not repeating - capture warning for user
-              repetitionWarning = `Could not set repetition rule: ${repError}`;
+              warnings.push(`Could not set repetition rule: ${repError}`);
             }
-          }
-
-          // Store in tempIdMap for intra-batch references
-          if (item.tempId) {
-            tempIdMap.set(item.tempId, newTask);
           }
 
           const taskResult = {
             success: true,
             type: 'task',
-            id: newTask.id.primaryKey,
-            name: newTask.name
+            id: readId(newTask),
+            name: readName(newTask, itemName)
           };
           if (item.tempId) {
             taskResult.tempId = item.tempId;
           }
-          if (repetitionWarning) {
-            taskResult.warning = repetitionWarning;
+          if (warnings.length > 0) {
+            taskResult.warnings = warnings;
           }
           results.push(taskResult);
 
         } else if (itemType === 'project') {
           // Add project
           const projectNote = item.note || null;
-          const dueDate = item.dueDate || null;
-          const deferDate = item.deferDate || null;
           const flagged = item.flagged || false;
           const estimatedMinutes = item.estimatedMinutes || null;
           const tagNames = item.tags || [];
@@ -310,6 +405,21 @@
             }
           }
 
+          // Check every date and look the tags up before the project is
+          // created, so a date that names no real date fails this item alone,
+          // with nothing created (#164)
+          const parsedDates = parseItemDates(item, ['dueDate', 'deferDate']);
+          if (parsedDates.error) {
+            results.push({
+              success: false,
+              name: itemName,
+              error: parsedDates.error
+            });
+            continue;
+          }
+          const dates = parsedDates.dates;
+          const tagRequests = lookUpTags(tagNames);
+
           // Create the project
           let newProject;
           if (container) {
@@ -318,36 +428,33 @@
             newProject = new Project(itemName);
           }
 
-          // Set properties
-          if (projectNote) newProject.note = projectNote;
-          if (dueDate) newProject.dueDate = parseLocalDate(dueDate);
-          if (deferDate) newProject.deferDate = parseLocalDate(deferDate);
-          if (flagged) newProject.flagged = true;
-          if (estimatedMinutes) newProject.estimatedMinutes = estimatedMinutes;
-          newProject.sequential = sequential;
-
-          // Add tags (only load tags collection if needed)
-          if (tagNames && tagNames.length > 0) {
-            const tags = getTagsByName();
-            for (const tagName of tagNames) {
-              const tag = tags.get(tagName.toLowerCase());
-              if (tag) newProject.addTag(tag);
-            }
-          }
-
-          // Store in tempIdMap for intra-batch references (tasks can reference project)
+          // Store in tempIdMap for intra-batch references (tasks can reference
+          // project), first, so its tasks are created in it whatever fails below
           if (item.tempId) {
             tempIdMap.set(item.tempId, newProject);
           }
 
+          // The project exists: each write below has its own guard (#164)
+          const warnings = [];
+          if (projectNote) attempt(warnings, 'note', () => { newProject.note = projectNote; });
+          if (dates.dueDate) attempt(warnings, 'dueDate', () => { newProject.dueDate = dates.dueDate; });
+          if (dates.deferDate) attempt(warnings, 'deferDate', () => { newProject.deferDate = dates.deferDate; });
+          if (flagged) attempt(warnings, 'flagged', () => { newProject.flagged = true; });
+          if (estimatedMinutes) attempt(warnings, 'estimatedMinutes', () => { newProject.estimatedMinutes = estimatedMinutes; });
+          attempt(warnings, 'sequential', () => { newProject.sequential = sequential; });
+          applyTags(newProject, tagRequests, warnings);
+
           const projectResult = {
             success: true,
             type: 'project',
-            id: newProject.id.primaryKey,
-            name: newProject.name
+            id: readId(newProject),
+            name: readName(newProject, itemName)
           };
           if (item.tempId) {
             projectResult.tempId = item.tempId;
+          }
+          if (warnings.length > 0) {
+            projectResult.warnings = warnings;
           }
           results.push(projectResult);
 

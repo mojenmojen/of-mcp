@@ -113,7 +113,7 @@ test('add_omnifocus_task: a rejected rule still creates the task, with a warning
   const world = rejectingWorld();
   const result = runScript('addTask.js', { name: 'SMOKE-add', repetitionRule: { frequency: 'yearly' } }, world.globals);
   assert.equal(result.success, true);
-  assert.equal(result.warning, 'Could not set repetition rule: Error: rule rejected');
+  assert.deepEqual(result.warnings, ['Could not set repetition rule: Error: rule rejected']);
   assert.equal(world.created.length, 1);
   assert.equal(world.created[0].repetitionRule, null);
 });
@@ -123,7 +123,7 @@ test('batch_add_items: a rejected rule still creates the task, with a warning', 
   const reply = runScript('batchAddItems.js',
     { items: [{ type: 'task', name: 'SMOKE-add', repetitionRule: { frequency: 'yearly' } }] }, world.globals);
   assert.equal(reply.results[0].success, true);
-  assert.equal(reply.results[0].warning, 'Could not set repetition rule: Error: rule rejected');
+  assert.deepEqual(reply.results[0].warnings, ['Could not set repetition rule: Error: rule rejected']);
   assert.equal(world.created.length, 1);
   assert.equal(world.created[0].repetitionRule, null);
 });

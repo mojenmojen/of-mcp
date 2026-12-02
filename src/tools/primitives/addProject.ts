@@ -19,11 +19,25 @@ export interface AddProjectParams {
   sequential?: boolean; // Whether tasks should be sequential or parallel
 }
 
+// What addProject.js reports, passed through to the handler's reply (#164).
+// tags: the tags applied, as OmniFocus names them. warnings: one line each
+// for what wasn't applied. notApplied: the arguments whose write failed after
+// the project was created.
+export interface AddProjectResult {
+  success: boolean;
+  projectId?: string;
+  location?: ProjectLocation;
+  tags?: string[];
+  warnings?: string[];
+  notApplied?: string[];
+  error?: string;
+}
+
 /**
  * Add a project to OmniFocus
  * Uses OmniJS to correctly parse ISO date formats and handle special characters
  */
-export async function addProject(params: AddProjectParams): Promise<{success: boolean, projectId?: string, location?: ProjectLocation, error?: string}> {
+export async function addProject(params: AddProjectParams): Promise<AddProjectResult> {
   try {
     // Validate parameters
     if (!params.name) {
@@ -72,7 +86,10 @@ export async function addProject(params: AddProjectParams): Promise<{success: bo
       return {
         success: true,
         projectId: parsed.projectId,
-        location: parsed.location
+        location: parsed.location,
+        tags: parsed.tags,
+        warnings: parsed.warnings,
+        notApplied: parsed.notApplied
       };
     } else {
       return {

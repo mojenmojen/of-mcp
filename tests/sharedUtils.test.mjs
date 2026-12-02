@@ -416,3 +416,49 @@ test('formatAmbiguousProjectError: names Done as Completed, quotes the name as p
     AMBIGUITY_PREFIX('smoke-dup', 2) + '"SMOKE-Dup" (id: p1, Completed), "SMOKE-Dup" (id: p2, Dropped). Pass sourceProjectId.'
   );
 });
+
+// parseDateStrict, the add tools' date check (#164). These tests bring their
+// own loader, which runs inside each test, so while the helper is missing each
+// test fails on its own. Every input here is parsed alike by Node and by
+// JavaScriptCore, which OmniFocus uses: the bare dates never reach the Date
+// string parser, and both engines give the same answer for the other two.
+
+function loadParseDateStrict() {
+  const source = readFileSync(SHARED_UTILS, 'utf8');
+  return new Function(
+    'Task', 'Folder',
+    `${source}\nreturn { parseDateStrict };`
+  )(TASK_STUB, FOLDER_STUB).parseDateStrict;
+}
+
+test('parseDateStrict: a bare date is local midnight (#164)', () => {
+  const parseDateStrict = loadParseDateStrict();
+  assert.equal(parseDateStrict('2026-12-01').getTime(), new Date(2026, 11, 1).getTime());
+});
+
+test('parseDateStrict: 29 February in a leap year is local midnight (#164)', () => {
+  const parseDateStrict = loadParseDateStrict();
+  assert.equal(parseDateStrict('2028-02-29').getTime(), new Date(2028, 1, 29).getTime());
+});
+
+test('parseDateStrict: a full ISO date gives that instant (#164)', () => {
+  const parseDateStrict = loadParseDateStrict();
+  const date = parseDateStrict('2026-12-01T09:30:00Z');
+  assert.ok(date instanceof Date);
+  assert.equal(date.getTime(), Date.UTC(2026, 11, 1, 9, 30));
+});
+
+test('parseDateStrict: a bare date with no such month or day is null, not rolled forward (#164)', () => {
+  const parseDateStrict = loadParseDateStrict();
+  assert.equal(parseDateStrict('2026-13-45'), null);
+});
+
+test('parseDateStrict: 29 February outside a leap year is null (#164)', () => {
+  const parseDateStrict = loadParseDateStrict();
+  assert.equal(parseDateStrict('2026-02-29'), null);
+});
+
+test('parseDateStrict: a string that gives an Invalid Date is null (#164)', () => {
+  const parseDateStrict = loadParseDateStrict();
+  assert.equal(parseDateStrict('next tuesday'), null);
+});

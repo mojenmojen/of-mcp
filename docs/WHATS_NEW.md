@@ -1,6 +1,37 @@
-# OmniFocus MCP Server - What's New (v3.0.0)
+# OmniFocus MCP Server - What's New (v3.0.1)
 
 > Summary of changes from Sprints 1-10 for AI assistants using this MCP server.
+
+## v3.0.1 The add tools report what they applied (#164)
+
+**The replies of `add_omnifocus_task` and `add_project` now describe what OmniFocus applied, not what was asked for.** Before this, a reply listed every tag name passed, even ones that matched no tag, and said a task was repeating even when its repetition rule couldn't be set. Now the tags listed are the ones applied, spelled as OmniFocus names them, and "repeating" appears only when a rule was set. A due or planned date, or `add_project`'s `(sequential)` or `(parallel)`, appears only when it was set.
+
+**A tag name that matches no tag is named in a `⚠️` line, and the add tools never create tags.** The item is added without that tag:
+
+```
+✅ Task "SMOKE-164-task" (id: abc123) created successfully in your inbox with tags: SMOKE-164-tag.
+⚠️ No tag named "SMOKE-164-missing", so it wasn't applied
+```
+
+This differs from `edit_item` and `batch_edit_items`, which still create a tag that doesn't exist, so a mistyped name in an add doesn't leave a stray tag. `add_project` now matches tag names regardless of case, as the other add paths already did.
+
+**A date that isn't a real date fails the add before anything is created.** A bare `YYYY-MM-DD` must be a real calendar day, and any other string must give a date OmniFocus can read. Before this, `"2026-13-45"` was quietly rolled forward to 14 February 2027, and a string such as `"next tuesday"` reached the new item as an invalid date. Now the call fails with nothing created, naming the argument and value:
+
+> Failed to create task: dueDate "next tuesday" is not a valid date; use YYYY-MM-DD or a full ISO date
+
+**Once an item exists, a later failure is reported as success, with its ID and a warning.** Before this, if setting one of a new item's properties failed, the add reported failure although the item had been created, so a caller would reasonably retry it and get a duplicate, the hazard #154 closed for timeouts. Now the failed step is skipped, the rest still apply, and the reply names what wasn't applied, for example `⚠️ Could not set dueDate: …`. A subtask that can't be moved under its parent task is left in the inbox, and the reply says so.
+
+**`batch_add_items` shows each item's warnings on its line.** The item still counts as added in the header:
+
+> - ✅ task: "SMOKE-164-batch-ok" (id: abc123) ⚠️ No tag named "SMOKE-164-missing", so it wasn't applied
+
+In `batch_add_items`, an item with a date that isn't a real date fails alone, and the rest of the batch still applies.
+
+Affected tools: `add_omnifocus_task`, `add_project`, `batch_add_items`.
+
+Closes #164.
+
+---
 
 ## v3.0.0 Duplicate project names resolve the same way in every tool (#149)
 
