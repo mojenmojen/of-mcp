@@ -25,7 +25,7 @@ This differs from `edit_item` and `batch_edit_items`, which still create a tag t
 
 > - ✅ task: "SMOKE-164-batch-ok" (id: abc123) ⚠️ No tag named "SMOKE-164-missing", so it wasn't applied
 
-In `batch_add_items`, an item with a date that isn't a real date fails alone, and the rest of the batch still applies.
+In `batch_add_items`, an item with a date that isn't a real date fails, and the other items still apply, apart from any created under it with `parentTempId`, which fail too.
 
 Affected tools: `add_omnifocus_task`, `add_project`, `batch_add_items`.
 
