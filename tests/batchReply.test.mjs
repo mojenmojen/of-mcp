@@ -89,3 +89,39 @@ test('batch_add_items: a success with no ID is reported and noted', () => {
   assert.equal(reply.text, '✅ Successfully added 1 items.\n\n- ✅ task: "A" (Note: ID not available)');
   assert.deepEqual(missing, [['A', 0]]);
 });
+
+test('batch_add_items: a success with a warning shows it at the end of its line and still counts as added (#164)', () => {
+  const reply = formatBatchAddReply({ success: true, successCount: 1, failureCount: 1, results: [
+    { success: false, name: 'SMOKE-164-batch-bad', error: 'dueDate "next tuesday" is not a valid date; use YYYY-MM-DD or a full ISO date' },
+    { success: true, type: 'task', id: 'abc123', name: 'SMOKE-164-batch-ok', warnings: ['No tag named "SMOKE-164-missing", so it wasn\'t applied'] },
+  ] });
+  assert.equal(reply.isError, false);
+  assert.equal(
+    reply.text,
+    '✅ Successfully added 1 items. ⚠️ Failed to add 1 items.\n\n' +
+    '- ❌ item: "SMOKE-164-batch-bad" - Error: dueDate "next tuesday" is not a valid date; use YYYY-MM-DD or a full ISO date\n' +
+    '- ✅ task: "SMOKE-164-batch-ok" (id: abc123) ⚠️ No tag named "SMOKE-164-missing", so it wasn\'t applied'
+  );
+});
+
+test('batch_add_items: a success with two warnings shows both, in order (#164)', () => {
+  const reply = formatBatchAddReply({ success: true, successCount: 1, failureCount: 0, results: [
+    { success: true, type: 'project', id: 'abc123', name: 'SMOKE-164-project', warnings: [
+      'Could not set dueDate: Error: setter rejected',
+      'No tag named "SMOKE-164-missing", so it wasn\'t applied',
+    ] },
+  ] });
+  assert.equal(
+    reply.text,
+    '✅ Successfully added 1 items.\n\n' +
+    '- ✅ project: "SMOKE-164-project" (id: abc123) ⚠️ Could not set dueDate: Error: setter rejected ⚠️ No tag named "SMOKE-164-missing", so it wasn\'t applied'
+  );
+});
+
+test('batch_add_items: a success without warnings keeps today\'s line (#164)', () => {
+  const reply = formatBatchAddReply({ success: true, successCount: 1, failureCount: 0, results: [
+    { success: true, type: 'task', id: 'abc123', name: 'SMOKE-164-batch-ok' },
+  ] });
+  assert.equal(reply.isError, false);
+  assert.equal(reply.text, '✅ Successfully added 1 items.\n\n- ✅ task: "SMOKE-164-batch-ok" (id: abc123)');
+});

@@ -27,6 +27,42 @@ function parseLocalDate(dateStr) {
 }
 
 /**
+ * Parse a date argument strictly, for the add tools, which check every date
+ * before creating anything (#164). Returns null when the string names no real
+ * date: a bare YYYY-MM-DD must be a real calendar day ("2026-13-45" and
+ * "2026-02-29" are null, not rolled forward), and any other string must not
+ * give an Invalid Date. Which other strings give a date is left to the
+ * JavaScript engine OmniFocus runs, which needn't parse them as Node does.
+ *
+ * Mirrors the TypeScript `parseLocalDate()` in `src/utils/dateUtils.ts`.
+ * `parseLocalDate()` above stays lenient for the other scripts; hardening it
+ * is #133.
+ *
+ * @param {string} dateStr - YYYY-MM-DD (local midnight) or any other date string
+ * @returns {Date|null} - The date, or null when it names no real date
+ */
+function parseDateStrict(dateStr) {
+  if (!dateStr) return null;
+  const bareDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (bareDate) {
+    const year = parseInt(bareDate[1], 10);
+    const month = parseInt(bareDate[2], 10) - 1;
+    const day = parseInt(bareDate[3], 10);
+    const date = new Date(year, month, day);
+    // new Date(0..99, ...) maps to 1900..1999, so set the literal year
+    if (year < 100) date.setFullYear(year);
+    // new Date(y, m, d) rolls an impossible month or day forward, so a date
+    // that doesn't round-trip names no real day
+    if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) {
+      return null;
+    }
+    return date;
+  }
+  const date = new Date(dateStr);
+  return isNaN(date.getTime()) ? null : date;
+}
+
+/**
  * Build iCal RRULE string from repetition rule object.
  * Supports daily, weekly, monthly, and yearly frequencies with various options.
  * @param {Object} rule - Repetition rule configuration

@@ -94,13 +94,15 @@ export type BatchAddItemsParams = {
   repetitionRule?: RepetitionRule; // For tasks
 };
 
-// Define the result type for individual operations
+// Define the result type for individual operations. warnings: one line each
+// for what wasn't applied to an item that was created (#164).
 type ItemResult = {
   success: boolean;
   type?: string;
   id?: string;
   name?: string;
   error?: string;
+  warnings?: string[];
 };
 
 // Define the result type for the batch operation

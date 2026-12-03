@@ -120,6 +120,7 @@ app.evaluateJavascript(`(() => {
 
 **Shared utilities** - `lib/sharedUtils.js` is auto-injected into scripts at runtime. Available functions:
 - `parseLocalDate(dateStr)` - Parse dates as local time
+- `parseDateStrict(dateStr)` - Parse a date argument strictly (#164): a `Date`, or `null` when it names no real date (a bare `YYYY-MM-DD` that isn't a calendar day, or any other string that gives an Invalid Date). The add scripts (`addTask.js`, `addProject.js`, `batchAddItems.js`) check every date with it before creating anything; `parseLocalDate` stays lenient for the other scripts (#133)
 - `buildRRule(rule)` - Build iCal RRULE strings
 - `buildRepetitionRule(rruleString, repeatFrom)` - The one place a `Task.RepetitionRule` is built. `"due"` or no `repeatFrom` gives a fixed schedule based on the due date, never the DueDate repetition method, which OmniFocus stores as "due again after completion" (#162); `"completion"` gives the DeferUntilDate method
 - `resolveFolderRef(folderName, allFolders)` - Resolve a folder by name or "Parent > Child" path; returns `{ folder, matches, ambiguous }` so callers can fail closed on duplicates

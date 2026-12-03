@@ -17,7 +17,7 @@ export const schema = z.object({
     plannedDate: z.string().optional().describe("The planned date in ISO format (YYYY-MM-DD or full ISO date)"),
     flagged: z.boolean().optional().describe("Whether the item is flagged or not"),
     estimatedMinutes: z.number().optional().describe("Estimated time to complete the item, in minutes"),
-    tags: z.array(z.string()).optional().describe("Tags to assign to the item"),
+    tags: z.array(z.string()).optional().describe("Tags to assign to the item. Names match regardless of case, and a name that matches no tag isn't created: the item is added without it, and its line in the reply says so."),
 
     // Intra-batch references for hierarchical creation
     tempId: z.string().optional().describe("Temporary ID for this item within the batch - used to reference this item as a parent for other items"),

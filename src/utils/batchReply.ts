@@ -54,6 +54,9 @@ export interface AddItemResult extends ItemResult {
   id?: string;
   name?: string;
   type?: string;
+  // What wasn't applied to an item that was created (#164). Each goes at the
+  // end of the item's line, and the item still counts as added.
+  warnings?: string[];
 }
 
 export function formatBatchAddReply(
@@ -81,7 +84,8 @@ export function formatBatchAddReply(
         onMissingId(item, index);
         idText = ' (Note: ID not available)';
       }
-      return `- ✅ ${item.type}: "${item.name}"${idText}`;
+      const warningText = (item.warnings || []).map((warning) => ` ⚠️ ${warning}`).join('');
+      return `- ✅ ${item.type}: "${item.name}"${idText}${warningText}`;
     }
     return `- ❌ ${item.type || 'item'}: "${item.name || 'unknown'}" - Error: ${item.error}`;
   }, 'Failed to process batch operation');

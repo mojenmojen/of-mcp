@@ -1,6 +1,6 @@
 // OmniJS script to add a task
 // This avoids AppleScript issues with ISO date parsing and special characters
-// Note: parseLocalDate, buildRRule, buildRepetitionRule, resolveProjectRef and formatAmbiguousProjectError are provided by sharedUtils.js
+// Note: parseDateStrict, buildRRule, buildRepetitionRule, resolveProjectRef and formatAmbiguousProjectError are provided by sharedUtils.js
 (() => {
   try {
     const args = typeof injectedArgs !== 'undefined' ? injectedArgs : {};
@@ -105,74 +105,112 @@
       }
     }
 
-    // Create the new task
+    // Check every date before the task is created, so a date that names no
+    // real date fails the add with nothing created (#164). The Dates parsed
+    // here are the ones written below.
+    const dates = {};
+    for (const [argument, value] of [['dueDate', dueDate], ['deferDate', deferDate], ['plannedDate', plannedDate]]) {
+      if (!value) continue;
+      const date = parseDateStrict(value);
+      if (!date) {
+        return JSON.stringify({
+          success: false,
+          error: `${argument} "${value}" is not a valid date; use YYYY-MM-DD or a full ISO date`
+        });
+      }
+      dates[argument] = date;
+    }
+
+    // Look the tags up before the task is created, reading only. Each name,
+    // taken once regardless of case, gets the first tag whose name matches it
+    // regardless of case. A name that matches no tag is never created: it is
+    // left off the task and named in a warning (#164).
+    const tagRequests = [];
+    if (tagNames && tagNames.length > 0) {
+      const allTags = flattenedTags;
+      const seen = new Set();
+      for (const tagName of tagNames) {
+        const tagNameLower = tagName.toLowerCase();
+        if (seen.has(tagNameLower)) continue;
+        seen.add(tagNameLower);
+        let found = null;
+        for (const tag of allTags) {
+          if (tag.name.toLowerCase() === tagNameLower) {
+            found = tag;
+            break;
+          }
+        }
+        tagRequests.push({ requested: tagName, tag: found, name: found ? found.name : null });
+      }
+    }
+
+    // Create the new task. A subtask is created in the inbox and then moved
+    // under its parent, below: moveTasks() is the reliable way to create one.
     let newTask;
     if (containerType === 'inbox') {
       newTask = new Task(taskName, inbox.ending);
     } else if (containerType === 'parentTask') {
-      // For subtasks, create in inbox first then move to parent
-      // Using moveTasks() is the reliable way to create subtasks
       newTask = new Task(taskName, inbox.ending);
-      moveTasks([newTask], container);
     } else if (containerType === 'project') {
       newTask = new Task(taskName, container.ending);
     }
 
-    // Set task properties
-    if (taskNote) {
-      newTask.note = taskNote;
-    }
+    // The task exists from here on, so nothing below may report the add as
+    // failed: a caller told it failed retries it and duplicates the task
+    // (#154). Each write has its own guard. A write that throws is skipped and
+    // named in a warning, an argument's name also goes in notApplied, and the
+    // rest still run (#164).
+    const warnings = [];
+    const notApplied = [];
+    const attempt = (argument, write) => {
+      try {
+        write();
+      } catch (error) {
+        warnings.push(`Could not set ${argument}: ${error}`);
+        notApplied.push(argument);
+      }
+    };
 
-    // Set due date - parseLocalDate handles date-only strings correctly
-    if (dueDate) {
-      newTask.dueDate = parseLocalDate(dueDate);
-    }
-
-    // Set defer date
-    if (deferDate) {
-      newTask.deferDate = parseLocalDate(deferDate);
-    }
-
-    // Set planned date
-    if (plannedDate) {
-      newTask.plannedDate = parseLocalDate(plannedDate);
-    }
-
-    // Set flagged
-    if (flagged) {
-      newTask.flagged = true;
-    }
-
-    // Set estimated minutes
-    if (estimatedMinutes) {
-      newTask.estimatedMinutes = estimatedMinutes;
-    }
-
-    // Add tags (case-insensitive matching)
-    if (tagNames && tagNames.length > 0) {
-      const allTags = flattenedTags;
-      for (const tagName of tagNames) {
-        const tagNameLower = tagName.toLowerCase();
-        for (const tag of allTags) {
-          if (tag.name.toLowerCase() === tagNameLower) {
-            newTask.addTag(tag);
-            break;
-          }
-        }
+    let moveFailed = false;
+    if (containerType === 'parentTask') {
+      try {
+        moveTasks([newTask], container);
+      } catch (moveError) {
+        moveFailed = true;
+        warnings.push(`Could not move the task under its parent task, so it is in the inbox: ${moveError}`);
       }
     }
 
-    // Set repetition rule if provided
-    let repetitionWarning = null;
+    if (taskNote) attempt('note', () => { newTask.note = taskNote; });
+    if (dates.dueDate) attempt('dueDate', () => { newTask.dueDate = dates.dueDate; });
+    if (dates.deferDate) attempt('deferDate', () => { newTask.deferDate = dates.deferDate; });
+    if (dates.plannedDate) attempt('plannedDate', () => { newTask.plannedDate = dates.plannedDate; });
+    if (flagged) attempt('flagged', () => { newTask.flagged = true; });
+    if (estimatedMinutes) attempt('estimatedMinutes', () => { newTask.estimatedMinutes = estimatedMinutes; });
+
+    // Tags applied, as OmniFocus names them, in the order requested
+    const appliedTags = [];
+    for (const request of tagRequests) {
+      if (!request.tag) {
+        warnings.push(`No tag named "${request.requested}", so it wasn't applied`);
+        continue;
+      }
+      try {
+        newTask.addTag(request.tag);
+        appliedTags.push(request.name);
+      } catch (tagError) {
+        warnings.push(`Could not add tag "${request.name}": ${tagError}`);
+      }
+    }
+
+    // A rule that can't be built or set leaves the task created and not
+    // repeating, as #162 kept on purpose
     if (repetitionRule && repetitionRule.frequency) {
       try {
         const rruleString = buildRRule(repetitionRule);
         newTask.repetitionRule = buildRepetitionRule(rruleString, repetitionRule.repeatFrom);
       } catch (repError) {
-        // If repetition rule fails, task is still created, just not repeating
-        // Capture warning to return to user instead of silently logging
-        repetitionWarning = `Could not set repetition rule: ${repError}`;
-        console.log(`Warning: ${repetitionWarning}`);
+        warnings.push(`Could not set repetition rule: ${repError}`);
       }
     }
 
@@ -181,7 +219,8 @@
     // (#157). The read has its own guard because the task already exists: a
     // throw reaching the outer catch would report success:false, and a caller
     // told the add failed retries it and duplicates the task (#154). On a
-    // throw, location stays undefined and the reply describes what was asked.
+    // throw, location stays undefined and the reply describes what was asked,
+    // unless the move under the parent failed (see the catch below).
     let location;
     try {
       const parent = newTask.parent;
@@ -197,17 +236,47 @@
       }
     } catch (locationError) {
       console.log(`Warning: could not read the new task's location: ${locationError}`);
+      // A failed move left the task in the inbox, so say so rather than let
+      // the reply fall back to the parent that was asked for, which would
+      // contradict the move warning.
+      if (moveFailed) location = { type: 'inbox' };
+    }
+
+    // The last reads are guarded too. An ID that can't be read is left out,
+    // and the reply says the ID isn't available. A rule that can't be read
+    // back counts as not set, so the reply never claims one that wasn't.
+    let taskId;
+    try {
+      taskId = newTask.id.primaryKey;
+    } catch (idError) {
+      console.log(`Warning: could not read the new task's ID: ${idError}`);
+    }
+    let name = taskName;
+    try {
+      name = newTask.name;
+    } catch (nameError) {
+      console.log(`Warning: could not read the new task's name: ${nameError}`);
+    }
+    let isRepeating = false;
+    try {
+      isRepeating = newTask.repetitionRule !== null;
+    } catch (ruleError) {
+      console.log(`Warning: could not read the new task's repetition rule: ${ruleError}`);
     }
 
     const result = {
       success: true,
-      taskId: newTask.id.primaryKey,
-      name: newTask.name,
-      isRepeating: newTask.repetitionRule !== null,
-      location: location
+      taskId: taskId,
+      name: name,
+      isRepeating: isRepeating,
+      location: location,
+      tags: appliedTags
     };
-    if (repetitionWarning) {
-      result.warning = repetitionWarning;
+    if (warnings.length > 0) {
+      result.warnings = warnings;
+    }
+    if (notApplied.length > 0) {
+      result.notApplied = notApplied;
     }
     return JSON.stringify(result);
 

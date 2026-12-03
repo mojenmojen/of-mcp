@@ -12,12 +12,11 @@
  * rolled forward by the constructor. Any other input falls back to the native
  * `Date` constructor.
  *
- * This is the TypeScript-side parallel to `parseLocalDate()` in
- * `lib/sharedUtils.js` (the OmniJS helper, which is not importable from TS),
- * hardened to return `null` for unparseable input so callers can fail safely.
- * NOTE: the OmniJS twin is NOT yet hardened (it rolls invalid dates forward and
- * would throw on null) — keep the two in sync when changing parsing rules; #133
- * tracks making the OmniJS side testable and hardened.
+ * Its strict OmniJS twin is `parseDateStrict()` in `lib/sharedUtils.js` (not
+ * importable from TS), which the add tools use to reject a bad date before
+ * anything is created (#164). Keep the two in sync when changing parsing
+ * rules. `parseLocalDate()` in `lib/sharedUtils.js`, which the other scripts
+ * use, stays lenient (it rolls invalid dates forward) until #133 hardens it.
  *
  * @param dateString - ISO date string (YYYY-MM-DD or full ISO), or null/undefined
  * @returns A local-time Date, or null if the input is missing or invalid

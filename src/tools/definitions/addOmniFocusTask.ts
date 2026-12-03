@@ -4,8 +4,7 @@ import { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.j
 import { ServerRequest, ServerNotification } from '@modelcontextprotocol/sdk/types.js';
 import { repetitionRuleSchema } from '../../schemas/repetitionRule.js';
 import { logger } from '../../utils/logger.js';
-import { formatDateSafe } from '../../utils/dateUtils.js';
-import { describeTaskLocation } from '../../utils/taskLocation.js';
+import { formatAddTaskReply } from '../../utils/addReply.js';
 
 const log = logger.child('addOmniFocusTask:handler');
 
@@ -17,7 +16,7 @@ export const schema = z.object({
   plannedDate: z.string().optional().describe("The planned date (when you intend to work on this) in ISO format (YYYY-MM-DD or full ISO date)"),
   flagged: z.boolean().optional().describe("Whether the task is flagged or not"),
   estimatedMinutes: z.number().optional().describe("Estimated time to complete the task, in minutes"),
-  tags: z.array(z.string()).optional().describe("Tags to assign to the task"),
+  tags: z.array(z.string()).optional().describe("Tags to assign to the task. Names match regardless of case, and a name that matches no tag isn't created: the task is added without it, and the reply says so."),
   projectName: z.string().optional().describe("The name of the project to add the task to (alternative to projectId). With no project or parent task, the task goes to the inbox. A name shared by several projects resolves to the single active or on-hold one outside a dropped folder; otherwise the call fails and the error lists every candidate's ID, to pass as projectId"),
   projectId: z.string().optional().describe("The ID of the project to add the task to (alternative to projectName)"),
   parentTaskId: z.string().optional().describe("The ID of the parent task to create this task as a subtask"),
@@ -31,51 +30,21 @@ export async function handler(args: z.infer<typeof schema>, _extra: RequestHandl
     const result = await addOmniFocusTask(args as AddOmniFocusTaskParams);
     
     if (result.success) {
-      // Task was added successfully
-      const locationText = describeTaskLocation(result.location, args);
-        
-      let tagText = args.tags && args.tags.length > 0
-        ? ` with tags: ${args.tags.join(', ')}`
-        : "";
-        
-      const formattedDue = formatDateSafe(args.dueDate);
-      let dueDateText = formattedDue
-        ? ` due on ${formattedDue}`
-        : "";
-
-      const formattedPlanned = formatDateSafe(args.plannedDate);
-      let plannedDateText = formattedPlanned
-        ? ` planned for ${formattedPlanned}`
-        : "";
-
-      let repeatText = "";
-      if (args.repetitionRule) {
-        const freq = args.repetitionRule.frequency;
-        const interval = args.repetitionRule.interval || 1;
-        repeatText = interval > 1 ? ` repeating every ${interval} ${freq.replace('ly', '')}s` : ` repeating ${freq}`;
-        if (args.repetitionRule.repeatFrom === 'completion') {
-          repeatText += ' (from completion)';
-        }
-      }
-
-      // Include the task ID so callers can reference it
-      let idText = '';
-      if (result.taskId) {
-        idText = ` (id: ${result.taskId})`;
-      } else {
+      // Task was added successfully. The reply describes what was applied,
+      // from the script's result (#164).
+      const text = formatAddTaskReply(args, result, () => {
         // This should not happen - log for investigation and inform user
         log.warn('Task created successfully but no ID returned', {
           taskName: args.name,
           projectName: args.projectName,
           projectId: args.projectId
         });
-        idText = ' (Note: ID not available - use search to find this task)';
-      }
+      });
 
       return {
         content: [{
           type: "text" as const,
-          text: `✅ Task "${args.name}"${idText} created successfully ${locationText}${dueDateText}${plannedDateText}${tagText}${repeatText}.`
+          text
         }]
       };
     } else {

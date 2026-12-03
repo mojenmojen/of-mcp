@@ -59,11 +59,26 @@ function validateParentTaskParams(params: AddOmniFocusTaskParams): {valid: boole
   return { valid: true };
 }
 
+// What addTask.js reports, passed through to the handler's reply (#164).
+// tags: the tags applied, as OmniFocus names them. isRepeating: whether a
+// repetition rule was set. warnings: one line each for what wasn't applied.
+// notApplied: the arguments whose write failed after the task was created.
+export interface AddOmniFocusTaskResult {
+  success: boolean;
+  taskId?: string;
+  location?: TaskLocation;
+  tags?: string[];
+  isRepeating?: boolean;
+  warnings?: string[];
+  notApplied?: string[];
+  error?: string;
+}
+
 /**
  * Add a task to OmniFocus
  * Uses OmniJS to correctly parse ISO date formats and handle special characters
  */
-export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<{success: boolean, taskId?: string, location?: TaskLocation, error?: string}> {
+export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<AddOmniFocusTaskResult> {
   try {
     // Validate parameters
     if (!params.name) {
@@ -124,7 +139,11 @@ export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<
       return {
         success: true,
         taskId: parsed.taskId,
-        location: parsed.location
+        location: parsed.location,
+        tags: parsed.tags,
+        isRepeating: parsed.isRepeating,
+        warnings: parsed.warnings,
+        notApplied: parsed.notApplied
       };
     } else {
       return {
