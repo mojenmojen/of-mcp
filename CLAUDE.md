@@ -143,6 +143,13 @@ app.evaluateJavascript(`(() => {
 - Use semantic versioning: patch (x.x.X) for fixes, minor (x.X.0) for new features, major (X.0.0) for breaking changes
 - The `get_server_version` tool allows verifying which version is running in a Claude session
 
+## Roadmap and decisions
+
+Project knowledge lives in the repository and on GitHub, where every Mac and every session sees it. Claude Code's memory stays on one Mac, so keep it for what concerns only the maintainer's own tools, Macs and OmniFocus data, which this public repository must not hold. Where memory disagrees with the repository or #179, the repository and #179 are right.
+
+- **Roadmap.** The order of open work is the pinned Roadmap issue, #179. When an item ships, or the maintainer decides something about one, edit #179's body to match and say so in your reply; you needn't ask first. Only the maintainer decides the order: record their changes in #179, and list a new issue under "Filed, not yet placed" until they place it.
+- **Decisions not to build.** When the maintainer decides not to build something, file an issue, or use the one already open, with the reason, close it as not planned, and list it under "Decided not to build" in #179. Before proposing a feature, search the closed issues, and don't propose a closed one again unless something it rested on has changed.
+
 ## Agent work
 
 These are the mechanics for an agent working on an of-mcp issue that the maintainer has approved for agent work. They apply only under the agent-work exception in the maintainer's own instructions, which holds the approval rule. Where that exception doesn't exist or doesn't cover the work, the usual rules apply, including that commits, pushes and pull requests happen only when the maintainer asks.
