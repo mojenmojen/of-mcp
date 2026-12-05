@@ -4,6 +4,15 @@ Learnings extracted from multiple OmniFocus MCP implementations. These insights 
 
 ---
 
+## Platform findings (of-mcp)
+*Source: of-mcp's own work. The sections after this one come from other projects.*
+
+### `app.version` in OmniJS is the build number
+
+Inside `evaluateJavascript`, `app.version` returns OmniFocus's build number (`190.2` on OmniFocus 4.10.1, seen 2026-11-19). JXA's `Application("OmniFocus").version()` returns the release, `4.10.1`. OmniJS marks `app.version` deprecated, and documents that it returns `buildVersion.versionString`. `app.userVersion` is the user-visible version, so read `app.userVersion.versionString` when a check needs the release.
+
+---
+
 ## Critical Performance Discoveries
 *Source: omnifocus-mcp-archive*
 
