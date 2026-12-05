@@ -4,6 +4,15 @@ Learnings extracted from multiple OmniFocus MCP implementations. These insights 
 
 ---
 
+## Platform findings (of-mcp)
+*Source: of-mcp's own work. Most sections after this one come from other projects.*
+
+### `app.version` in OmniJS is the build number
+
+Inside `evaluateJavascript`, `app.version` returns OmniFocus's build number (`190.2` on OmniFocus 4.10.1, seen 2026-11-19). JXA's `Application("OmniFocus").version()` returns the release, `4.10.1`. OmniJS marks `app.version` deprecated, and documents that it returns `buildVersion.versionString`. `app.userVersion` is the user-visible version, so read `app.userVersion.versionString` when a check needs the release. `diagnose_connection` reads `app.version` (`src/utils/omnifocusScripts/diagnoseConnection.js:4`), and #183 tracks the fix.
+
+---
+
 ## Critical Performance Discoveries
 *Source: omnifocus-mcp-archive*
 
@@ -1644,3 +1653,4 @@ Both approaches are valid. of-mcp's approach reduces the number of tools an AI n
 - 2026-01-07: Added transport text parsing, FastMCP patterns, content tree navigation from omnifocus-mcp-python
 - 2026-01-07: Added OmniFocus 4 JXA API quirks, safeGet pattern, natural language dates, smart scheduling from focus-pocus
 - 2026-01-07: Added Tool Gap Analysis comparing of-mcp against other implementations
+- 2026-12-04: Added Platform findings (of-mcp), kept apart from the material from other projects, with its first entry on `app.version`
