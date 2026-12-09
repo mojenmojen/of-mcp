@@ -1,6 +1,27 @@
-# OmniFocus MCP Server - What's New (v3.0.1)
+# OmniFocus MCP Server - What's New (v3.0.2)
 
 > Summary of changes from Sprints 1-10 for AI assistants using this MCP server.
+
+## v3.0.2 `get_task_by_id` shows whether a task is flagged (#140)
+
+**`get_task_by_id` now says whether the task is flagged.** Its reply has a `• **Flagged**: Yes` or `• **Flagged**: No` line on every task, straight after the ID line, as `get_project_by_id` shows a project's flag:
+
+```
+📋 **Task Information**
+• **Name**: SMOKE-140-task
+• **ID**: abc123
+• **Flagged**: Yes
+• **Created**: 12/8/2026
+• **Has Children**: No
+```
+
+The line is read from `Task.flagged`. Before this, the reply left the flag out, so a flag set with `add_omnifocus_task`'s `flagged` or `edit_item`'s `newFlagged` couldn't be checked by reading the task back. Now it can, by reading the task back with its `taskId`.
+
+Affected tools: `get_task_by_id`.
+
+Closes #140.
+
+---
 
 ## v3.0.1 The add tools report what they applied (#164)
 

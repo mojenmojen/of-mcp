@@ -2,9 +2,8 @@ import { z } from 'zod';
 import { getTaskById, GetTaskByIdParams } from '../primitives/getTaskById.js';
 import { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import { ServerRequest, ServerNotification } from '@modelcontextprotocol/sdk/types.js';
-import { formatDateSafe } from '../../utils/dateUtils.js';
 import { logger } from '../../utils/logger.js';
-import { formatProcessingWarnings } from '../../utils/formatUtils.js';
+import { formatTaskInfoReply } from '../../utils/taskInfoReply.js';
 
 const log = logger.child('def:getTaskById');
 
@@ -30,73 +29,10 @@ export async function handler(args: z.infer<typeof schema>, _extra: RequestHandl
     const result = await getTaskById(args as GetTaskByIdParams);
     
     if (result.success && result.task) {
-      const task = result.task;
-      
-      // Format task information for display
-      let infoText = `📋 **Task Information**\n`;
-      infoText += `• **Name**: ${task.name}\n`;
-      infoText += `• **ID**: ${task.id}\n`;
-      
-      if (task.note) {
-        infoText += `• **Note**: ${task.note}\n`;
-      }
-      
-      if (task.parentId && task.parentName) {
-        infoText += `• **Parent Task**: ${task.parentName} (${task.parentId})\n`;
-      }
-      
-      if (task.projectId && task.projectName) {
-        infoText += `• **Project**: ${task.projectName} (${task.projectId})\n`;
-      }
-
-      const dueDate = formatDateSafe(task.dueDate);
-      if (dueDate) {
-        infoText += `• **Due Date**: ${dueDate}\n`;
-      }
-
-      const deferDate = formatDateSafe(task.deferDate);
-      if (deferDate) {
-        infoText += `• **Defer Date**: ${deferDate}\n`;
-      }
-
-      const plannedDate = formatDateSafe(task.plannedDate);
-      if (plannedDate) {
-        infoText += `• **Planned Date**: ${plannedDate}\n`;
-      }
-
-      const createdDate = formatDateSafe(task.createdDate);
-      if (createdDate) {
-        infoText += `• **Created**: ${createdDate}\n`;
-      }
-
-      if (task.hasChildren) {
-        if (task.children && task.children.length > 0) {
-          infoText += `• **Subtasks** (${task.childrenCount}):\n`;
-          for (const child of task.children) {
-            const status = child.completed ? '✅' : child.dropped ? '🗑️' : '⚪';
-            const hasMore = child.hasChildren ? ` (+${child.childrenCount} more)` : '';
-            infoText += `  ${status} ${child.name}${hasMore} [ID: ${child.id}]\n`;
-          }
-        } else {
-          const reason = task.childrenError ? ` — ${task.childrenError}` : '';
-          infoText += `• **Has Children**: Yes (${task.childrenCount} subtask(s), details unavailable${reason})\n`;
-        }
-      } else {
-        infoText += `• **Has Children**: No\n`;
-      }
-
-      if (task.isRepeating && task.repetitionRule) {
-        infoText += `• **Repeats**: ${task.repetitionRule}\n`;
-      }
-
-      // Surface any optional-field read failures (issue #110)
-      const warnings = formatProcessingWarnings(result.processingErrors);
-      if (warnings) infoText += `\n${warnings}`;
-
       return {
         content: [{
           type: "text" as const,
-          text: infoText
+          text: formatTaskInfoReply(result.task, result.processingErrors)
         }]
       };
     } else {
