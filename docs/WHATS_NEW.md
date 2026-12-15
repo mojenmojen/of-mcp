@@ -1,6 +1,24 @@
-# OmniFocus MCP Server - What's New (v3.0.2)
+# OmniFocus MCP Server - What's New (v3.0.3)
 
 > Summary of changes from Sprints 1-10 for AI assistants using this MCP server.
+
+## v3.0.3 `get_task_by_id` shows each date with its time (#139)
+
+**`get_task_by_id` now shows each date with its time, as ISO 8601 in the server's local time with its offset from UTC.** The four date lines are Due Date, Defer Date, Planned Date and Created:
+
+```
+• **Due Date**: 2026-06-25T23:00:00-07:00
+```
+
+The offset is the one in force on that date, so a summer date and a winter date can show different offsets. Seconds are always shown, and UTC is written `+00:00`. Before this, the reply showed only the day, in the server's locale, such as `25/06/2026` or `6/25/2026`. So a date written with `add_omnifocus_task` or `edit_item` couldn't be checked for its time. Now it can, by reading the task back with its `taskId`.
+
+No other tool's dates change.
+
+Affected tools: `get_task_by_id`.
+
+Closes #139.
+
+---
 
 ## v3.0.2 `get_task_by_id` shows whether a task is flagged (#140)
 
