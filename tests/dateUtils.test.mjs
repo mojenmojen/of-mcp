@@ -4,10 +4,14 @@
 // These functions are pure but timezone-dependent: the bug they guard against
 // (a bare "YYYY-MM-DD" parsed as UTC midnight, then displayed one day early in
 // UTC- zones) is invisible to any UTC-based run, including CI. So every
-// timezone-relevant assertion is run under both a UTC- zone (America/Los_Angeles)
-// and a UTC+ zone (Australia/Sydney) and checks for *invariance* across them,
-// rather than pinning a locale-specific string (which would itself be the same
-// class of bug this suite exists to catch).
+// timezone-relevant assertion about the older helpers is run under both a UTC-
+// zone (America/Los_Angeles) and a UTC+ zone (Australia/Sydney) and checks for
+// *invariance* across them, rather than pinning a locale-specific string (which
+// would itself be the same class of bug this suite exists to catch).
+//
+// formatDateTimeSafe (#139) is the exception. Its output is ISO 8601 with the
+// zone's offset from UTC, which no locale changes, so each of its tests runs
+// under one named zone and pins the exact text.
 //
 // Run via `npm test` (alias for test:unit): esbuild bundles dateUtils.ts to
 // dist/test-build/dateUtils.mjs first, then node:test runs this file. Invoking
@@ -19,6 +23,7 @@ import assert from 'node:assert/strict';
 import {
   parseLocalDate,
   formatDateSafe,
+  formatDateTimeSafe,
   classifyForecastDate,
 } from '../dist/test-build/dateUtils.mjs';
 
@@ -91,6 +96,30 @@ test('formatDateSafe: malformed input returns null', () => {
   assert.equal(formatDateSafe(''), null);
   assert.equal(formatDateSafe(null), null);
   assert.equal(formatDateSafe(undefined), null);
+});
+
+// formatDateTimeSafe (#139): get_task_by_id's dates, as ISO 8601 in local time
+// with the offset in force on that date. [zone, input, expected text]
+const DATE_TIME_CASES = [
+  ['America/Los_Angeles', '2026-06-26T06:00:00.000Z', '2026-06-25T23:00:00-07:00'], // summer
+  ['America/Los_Angeles', '2026-12-02T07:30:00.000Z', '2026-12-01T23:30:00-08:00'], // winter
+  ['Asia/Kolkata', '2026-06-26T06:00:00.000Z', '2026-06-26T11:30:00+05:30'], // east, half hour
+  ['UTC', '2026-06-26T06:00:00.000Z', '2026-06-26T06:00:00+00:00'], // +00:00, never Z
+  ['UTC', '1800-01-01T12:00:00.000Z', '1800-01-01T12:00:00+00:00'], // a year-1800 date shows it
+  ['America/Los_Angeles', '2026-12-01', '2026-12-01T00:00:00-08:00'], // bare date: local midnight
+  ['UTC', '0099-01-01', '0099-01-01T00:00:00+00:00'], // year padded to four digits
+];
+
+for (const [zone, input, expected] of DATE_TIME_CASES) {
+  test(`formatDateTimeSafe: ${input} under ${zone} shows as ${expected} (#139)`, () => {
+    assert.equal(withTZ(zone, () => formatDateTimeSafe(input)), expected);
+  });
+}
+
+test('formatDateTimeSafe: missing or unparseable input returns null (#139)', () => {
+  for (const input of [null, undefined, '', 'next tuesday', '2026-13-45']) {
+    assert.equal(formatDateTimeSafe(input), null, `input=${JSON.stringify(input)}`);
+  }
 });
 
 test('parseLocalDate: bare date yields local midnight', () => {

@@ -5,38 +5,50 @@
 // the whole expected reply out, so it also pins every other line of the text
 // that moved here from the handler.
 //
-// Dates go in as full ISO strings, the form getTaskByIdOrName.js returns, built
-// from local midnight so the tests pass in any time zone and locale.
+// Dates go in as fixed UTC strings, the form getTaskByIdOrName.js returns. The
+// first test runs under a named time zone, America/Los_Angeles, so its date
+// lines are written out in full as ISO 8601 with the offset (#139).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatTaskInfoReply } from '../dist/test-build/taskInfoReply.mjs';
 
-const iso = (y, m, d) => new Date(y, m, d).toISOString();
-const shown = (y, m, d) => new Date(y, m, d).toLocaleDateString();
+// Node re-reads TZ when process.env.TZ is assigned (tzset), so a test can run
+// under a named zone. Restore the prior value afterwards. The same helper as in
+// tests/dateUtils.test.mjs.
+function withTZ(zone, fn) {
+  const prev = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    return fn();
+  } finally {
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+}
 
 test('get_task_by_id: a flagged task shows Flagged: Yes straight after its ID (#140)', () => {
   const task = {
     id: 'abc123', name: 'SMOKE-140-task', note: 'SMOKE-140 note',
     completed: false, dropped: false, flagged: true,
     projectId: 'proj1', projectName: 'SMOKE-140-project',
-    dueDate: iso(2026, 11, 1), deferDate: iso(2026, 10, 28),
-    plannedDate: iso(2026, 10, 30), createdDate: iso(2026, 10, 20),
+    dueDate: '2026-06-26T06:00:00.000Z', deferDate: '2026-12-02T07:30:00.000Z',
+    plannedDate: '2026-06-27T16:45:00.000Z', createdDate: '2026-01-15T18:20:30.456Z',
     hasChildren: false, childrenCount: 0, children: [],
     isRepeating: true, repetitionRule: 'FREQ=DAILY',
   };
   assert.equal(
-    formatTaskInfoReply(task, undefined),
+    withTZ('America/Los_Angeles', () => formatTaskInfoReply(task, undefined)),
     '📋 **Task Information**\n' +
     '• **Name**: SMOKE-140-task\n' +
     '• **ID**: abc123\n' +
     '• **Flagged**: Yes\n' +
     '• **Note**: SMOKE-140 note\n' +
     '• **Project**: SMOKE-140-project (proj1)\n' +
-    `• **Due Date**: ${shown(2026, 11, 1)}\n` +
-    `• **Defer Date**: ${shown(2026, 10, 28)}\n` +
-    `• **Planned Date**: ${shown(2026, 10, 30)}\n` +
-    `• **Created**: ${shown(2026, 10, 20)}\n` +
+    '• **Due Date**: 2026-06-25T23:00:00-07:00\n' +
+    '• **Defer Date**: 2026-12-01T23:30:00-08:00\n' +
+    '• **Planned Date**: 2026-06-27T09:45:00-07:00\n' +
+    '• **Created**: 2026-01-15T10:20:30-08:00\n' +
     '• **Has Children**: No\n' +
     '• **Repeats**: FREQ=DAILY\n'
   );

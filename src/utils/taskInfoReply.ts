@@ -6,7 +6,7 @@
 // not pull in the primitive's script-execution code.
 
 import type { TaskInfo } from '../tools/primitives/getTaskById.js';
-import { formatDateSafe } from './dateUtils.js';
+import { formatDateTimeSafe } from './dateUtils.js';
 import { formatProcessingWarnings, ProcessingErrors } from './formatUtils.js';
 
 export function formatTaskInfoReply(task: TaskInfo, processingErrors?: ProcessingErrors): string {
@@ -29,22 +29,22 @@ export function formatTaskInfoReply(task: TaskInfo, processingErrors?: Processin
     infoText += `• **Project**: ${task.projectName} (${task.projectId})\n`;
   }
 
-  const dueDate = formatDateSafe(task.dueDate);
+  const dueDate = formatDateTimeSafe(task.dueDate);
   if (dueDate) {
     infoText += `• **Due Date**: ${dueDate}\n`;
   }
 
-  const deferDate = formatDateSafe(task.deferDate);
+  const deferDate = formatDateTimeSafe(task.deferDate);
   if (deferDate) {
     infoText += `• **Defer Date**: ${deferDate}\n`;
   }
 
-  const plannedDate = formatDateSafe(task.plannedDate);
+  const plannedDate = formatDateTimeSafe(task.plannedDate);
   if (plannedDate) {
     infoText += `• **Planned Date**: ${plannedDate}\n`;
   }
 
-  const createdDate = formatDateSafe(task.createdDate);
+  const createdDate = formatDateTimeSafe(task.createdDate);
   if (createdDate) {
     infoText += `• **Created**: ${createdDate}\n`;
   }

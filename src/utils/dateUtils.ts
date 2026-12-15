@@ -58,6 +58,40 @@ export function formatDateSafe(dateString: string | null | undefined): string | 
 }
 
 /**
+ * Formats a date string as ISO 8601 in the server's local time, with the
+ * offset from UTC in force on that date: `YYYY-MM-DDTHH:MM:SS±HH:MM` (#139).
+ * Seconds are always shown and milliseconds left out, UTC is written `+00:00`
+ * rather than `Z`, and the year is padded to four digits. Parses as
+ * {@link formatDateSafe} does, and returns null for the same inputs.
+ *
+ * A date from before its zone had a standard time has an offset that isn't a
+ * whole number of minutes. The offset is shown cut to whole minutes while the
+ * local fields keep the seconds, so such a date shows an odd offset, such as
+ * `1800-01-01T04:07:02-07:52` in America/Los_Angeles. That is expected: the
+ * year is what marks such a date as wrong.
+ *
+ * @param dateString - ISO date string (YYYY-MM-DD or full ISO), or null/undefined
+ * @returns The local date-time with its offset, or null if the input is missing or invalid
+ */
+export function formatDateTimeSafe(dateString: string | null | undefined): string | null {
+  const date = parseLocalDate(dateString);
+  if (!date) return null;
+
+  const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+  // getTimezoneOffset() is in minutes and positive west of UTC, the opposite
+  // of the ISO sign. Math.trunc keeps the offset in whole minutes.
+  const minutesEast = -date.getTimezoneOffset();
+  const sign = minutesEast >= 0 ? '+' : '-';
+  const offset = Math.trunc(Math.abs(minutesEast));
+
+  return (
+    `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
+    `${sign}${pad(Math.floor(offset / 60))}:${pad(offset % 60)}`
+  );
+}
+
+/**
  * Forecast bucket for a task's date relative to "now".
  */
 export type ForecastDateCategory = 'OVERDUE' | 'TODAY' | 'TOMORROW' | 'FUTURE';
